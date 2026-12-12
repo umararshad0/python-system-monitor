@@ -1,32 +1,63 @@
+from pathlib import Path
+import argparse
 
 
-def analyze_logs():
-    log_file = "logs/system-monitor.log"
+LOG_FILE = Path("logs/system-monitor.log")
 
-    counts = {
-        "INFO": 0,
-        "ERROR": 0,
-        "WARNING": 0
-    }
+SEVERITIES = ("INFO", "WARNING", "ERROR")
+
+
+def analyze_logs(log_file=LOG_FILE, severity=None):
+    counts = {level: 0 for level in SEVERITIES}
+    total_messages = 0
 
     try:
         with open(log_file, "r") as file:
             for line in file:
-                if "INFO" in line:
-                    counts["INFO"] += 1
-                elif "ERROR" in line:
-                    counts["ERROR"] += 1
-                elif "WARNING" in line:   
-                    counts["WARNING"] +=1
-                    total_messages = sum(counts.values())
-        total_messages = sum(counts.values())
-        print("===== LOG ANALYSIS =====")
-        print(f"INFO messages: {counts['INFO']}")
-        print(f"ERROR messages: {counts['ERROR']}")
-        print(f"WARNING messages: {counts['WARNING']}")
-        print(f"Total log messages: {total_messages}")
+                for level in SEVERITIES:
+                    if f"- {level} -" in line:
+                        counts[level] += 1
+                        total_messages += 1
+
+                        if severity is None or severity == level:
+                            print(line.strip())
+
+                        break
+
     except FileNotFoundError:
-        print("Log file not found.")
+        print(f"Log file not found: {log_file}")
+        return
+
+    print("\n===== LOG ANALYSIS =====")
+
+    for level, count in counts.items():
+        print(f"{level} messages: {count}")
+
+    print(f"Total log messages: {total_messages}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Analyze system monitor logs by severity."
+    )
+
+    parser.add_argument(
+        "--severity",
+        choices=SEVERITIES,
+        help="Filter displayed log entries by severity."
+    )
+
+    parser.add_argument(
+        "--log-file",
+        type=Path,
+        default=LOG_FILE,
+        help="Path to the log file."
+    )
+
+    args = parser.parse_args()
+
+    analyze_logs(args.log_file, args.severity)
+
 
 if __name__ == "__main__":
-    analyze_logs()
+    main()
