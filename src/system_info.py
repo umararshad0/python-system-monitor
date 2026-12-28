@@ -8,6 +8,9 @@ from pathlib import Path
 def setup_logging():
     log_dir = Path("logs")
     log_dir.mkdir(parents=True, exist_ok=True)
+    log_file = log_dir / "system-monitor.log"
+    log_file.touch(mode=0o600, exist_ok=True)
+    log_file.chmod(0o600)
     logging.basicConfig(
         filename=log_dir / "system-monitor.log",
         level=logging.INFO,
