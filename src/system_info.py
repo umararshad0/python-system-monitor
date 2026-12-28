@@ -32,6 +32,7 @@ def get_disk_info():
     try:
         result = subprocess.run(        
             ["df", "-h", "/"],
+            timeout=10,
             capture_output=True,
             text=True,
             check=True
@@ -46,7 +47,7 @@ def get_disk_info():
         else:
             print("Disk usage is within safe limits.")
 
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"Disk information error: {error}")
         logging.error("Disk information failed: %s", error)
 def get_memory_info():
