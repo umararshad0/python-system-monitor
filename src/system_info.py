@@ -8,6 +8,9 @@ from pathlib import Path
 def setup_logging():
     log_dir = Path("logs")
     log_dir.mkdir(parents=True, exist_ok=True)
+    log_file = log_dir / "system-monitor.log"
+    log_file.touch(mode=0o600, exist_ok=True)
+    log_file.chmod(0o600)
     logging.basicConfig(
         filename=log_dir / "system-monitor.log",
         level=logging.INFO,
@@ -29,6 +32,7 @@ def get_disk_info():
     try:
         result = subprocess.run(        
             ["df", "-h", "/"],
+            timeout=10,
             capture_output=True,
             text=True,
             check=True
@@ -43,7 +47,7 @@ def get_disk_info():
         else:
             print("Disk usage is within safe limits.")
 
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"Disk information error: {error}")
         logging.error("Disk information failed: %s", error)
 def get_memory_info():
@@ -51,6 +55,7 @@ def get_memory_info():
     try:
         result = subprocess.run(
             ["vm_stat"],
+            timeout=10,
             capture_output=True,
             text=True,
             check=True
@@ -86,7 +91,7 @@ def get_memory_info():
     except FileNotFoundError:
         print("Memory utility vm_stat not found.")
 
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"Memory information error: {error}")   
         logging.error("Memory information failed: %s", error)
 if __name__ == "__main__":
