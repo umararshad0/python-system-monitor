@@ -20,7 +20,7 @@ def analyze_logs(log_file=LOG_FILE, severity=None):
                         total_messages += 1
 
                         if severity is None or severity == level:
-                            print(line.strip())
+                            print("".join(c for c in line.strip() if c.isprintable()))
 
                         break
 
