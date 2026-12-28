@@ -55,6 +55,7 @@ def get_memory_info():
     try:
         result = subprocess.run(
             ["vm_stat"],
+            timeout=10,
             capture_output=True,
             text=True,
             check=True
@@ -90,7 +91,7 @@ def get_memory_info():
     except FileNotFoundError:
         print("Memory utility vm_stat not found.")
 
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"Memory information error: {error}")   
         logging.error("Memory information failed: %s", error)
 if __name__ == "__main__":
