@@ -12,7 +12,7 @@ def analyze_logs(log_file=LOG_FILE, severity=None):
     total_messages = 0
 
     try:
-        with open(log_file, "r") as file:
+        with open(log_file, "r", errors="replace") as file:
             for line in file:
                 for level in SEVERITIES:
                     if f"- {level} -" in line:
