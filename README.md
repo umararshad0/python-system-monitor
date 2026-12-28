@@ -227,3 +227,9 @@ Python System Monitor combines local system information collection with file-bas
 ## Author
 
 **Umar Arshad** · [GitHub](https://github.com/umararshad0)
+
+## Automated Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
