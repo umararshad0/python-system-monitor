@@ -3,6 +3,7 @@ import platform
 import os
 import subprocess
 import argparse
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -179,6 +180,91 @@ def get_memory_info():
         logging.error("Memory information failed: %s", error)
 
 
+
+
+def get_disk_usage_info():
+    result = subprocess.run(
+        ["df", "-kP", "/"],
+        timeout=10,
+        capture_output=True,
+        text=True,
+        check=True
+    )
+    fields = result.stdout.splitlines()[-1].split()
+
+    if len(fields) < 6 or not fields[4].endswith("%"):
+        raise ValueError("Unexpected disk usage output.")
+
+    total = int(fields[1]) * 1024
+    used = int(fields[2]) * 1024
+    free = int(fields[3]) * 1024
+    usage_percent = int(fields[4].rstrip("%"))
+
+    if total <= 0 or used + free > total:
+        raise ValueError("Invalid disk usage statistics.")
+
+    return {
+        "mount_point": "/",
+        "total_bytes": total,
+        "used_bytes": used,
+        "free_bytes": free,
+        "usage_percent": usage_percent,
+    }
+
+
+def generate_system_report(threshold=80):
+    if not 1 <= threshold <= 100:
+        raise ValueError("Threshold must be between 1 and 100.")
+
+    disk_usage = get_disk_usage_info()
+    disk_percent = disk_usage["usage_percent"]
+
+    report = {
+        "timestamp": datetime.now().astimezone().isoformat(),
+        "system": {
+            "operating_system": platform.system(),
+            "os_version": platform.version(),
+            "machine": platform.machine(),
+            "processor": platform.processor(),
+            "cpu_cores": os.cpu_count(),
+        },
+        "disk": {
+            "mount_point": "/",
+            "total_bytes": disk_usage["total_bytes"],
+            "used_bytes": disk_usage["used_bytes"],
+            "free_bytes": disk_usage["free_bytes"],
+            "usage_percent": disk_percent,
+            "warning_threshold_percent": threshold,
+            "is_usage_high": is_disk_usage_high(disk_percent, threshold),
+        },
+        "memory": {},
+    }
+
+    try:
+        if platform.system() == "Linux":
+            report["memory"] = get_linux_memory_info()
+        elif platform.system() == "Darwin":
+            report["memory"] = get_macos_memory_info()
+        else:
+            report["memory"] = {"supported": False}
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        report["memory"] = {"error": str(error)}
+
+    return report
+
+
+def save_json_report(report, output_path):
+    output = Path(output_path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    output.write_text(
+        json.dumps(report, indent=4, allow_nan=False) + "\n",
+        encoding="utf-8"
+    )
+
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Cross-platform system monitoring tool."
@@ -188,6 +274,11 @@ def main():
         type=int,
         default=80,
         help="Disk usage warning threshold (1-100, default: 80)."
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="Save a system monitoring report as JSON."
     )
     args = parser.parse_args()
 
@@ -200,6 +291,11 @@ def main():
     get_system_info()
     get_disk_info(args.threshold)
     get_memory_info()
+
+    if args.output:
+        report = generate_system_report(args.threshold)
+        saved_path = save_json_report(report, args.output)
+        print(f"JSON report saved: {saved_path}")
 
     logging.info("System monitoring completed")
 
