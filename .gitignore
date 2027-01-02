@@ -7,3 +7,6 @@ __pycache__/
 
 # Generated log files
 logs/*.log
+
+# Generated JSON reports
+reports/
