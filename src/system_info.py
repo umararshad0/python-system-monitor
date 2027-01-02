@@ -2,6 +2,8 @@ import logging
 import platform
 import os
 import subprocess
+import time
+import re
 import argparse
 import json
 from datetime import datetime
@@ -181,6 +183,97 @@ def get_memory_info():
 
 
 
+def is_cpu_usage_high(usage_percent, threshold=80):
+    if not 1 <= threshold <= 100:
+        raise ValueError("CPU threshold must be between 1 and 100.")
+    if not 0 <= usage_percent <= 100:
+        raise ValueError("CPU usage must be between 0 and 100.")
+    return usage_percent >= threshold
+
+
+def parse_macos_cpu_usage(output):
+    matches = re.findall(
+        r"CPU usage:\s*([\d.]+)% user,\s*([\d.]+)% sys,\s*([\d.]+)% idle",
+        output
+    )
+    if not matches:
+        raise ValueError("Could not parse macOS CPU statistics.")
+
+    user, system, idle = map(float, matches[-1])
+    if any(value < 0 or value > 100 for value in (user, system, idle)):
+        raise ValueError("Invalid CPU statistics.")
+    if abs(user + system + idle - 100) > 1:
+        raise ValueError("CPU statistics do not total approximately 100%.")
+
+    return user + system
+
+
+def parse_linux_cpu_usage(first, second):
+    def parse_snapshot(snapshot):
+        line = next(
+            (item for item in snapshot.splitlines() if item.startswith("cpu ")),
+            None
+        )
+        if line is None:
+            raise ValueError("Linux CPU statistics are missing.")
+
+        values = [int(value) for value in line.split()[1:]]
+        if len(values) < 4 or any(value < 0 for value in values):
+            raise ValueError("Invalid Linux CPU statistics.")
+
+        idle = values[3] + (values[4] if len(values) > 4 else 0)
+        return sum(values), idle
+
+    total1, idle1 = parse_snapshot(first)
+    total2, idle2 = parse_snapshot(second)
+
+    total_delta = total2 - total1
+    idle_delta = idle2 - idle1
+
+    if total_delta <= 0 or not 0 <= idle_delta <= total_delta:
+        raise ValueError("Invalid CPU sampling interval.")
+
+    return (total_delta - idle_delta) / total_delta * 100
+
+
+def get_cpu_usage():
+    system = platform.system()
+
+    if system == "Darwin":
+        result = subprocess.run(
+            ["top", "-l", "2", "-n", "0", "-s", "1"],
+            timeout=10,
+            capture_output=True,
+            text=True,
+            check=True
+        )
+        return parse_macos_cpu_usage(result.stdout)
+
+    if system == "Linux":
+        first = Path("/proc/stat").read_text()
+        time.sleep(1)
+        second = Path("/proc/stat").read_text()
+        return parse_linux_cpu_usage(first, second)
+
+    raise OSError(f"CPU monitoring is not supported on {system}.")
+
+
+def get_cpu_info(threshold=80):
+    logging.info("Collecting CPU usage information")
+    try:
+        usage = get_cpu_usage()
+        print("\n===== CPU INFORMATION =====")
+        print(f"CPU Usage: {usage:.2f}%")
+
+        if is_cpu_usage_high(usage, threshold):
+            print("WARNING: CPU usage is critically high!")
+            logging.warning("CPU usage reached %.2f%%", usage)
+        else:
+            print("CPU usage is within safe limits.")
+
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"CPU information error: {error}")
+        logging.error("CPU information failed: %s", error)
 
 def get_disk_usage_info():
     result = subprocess.run(
@@ -276,12 +369,20 @@ def main():
         help="Disk usage warning threshold (1-100, default: 80)."
     )
     parser.add_argument(
+        "--cpu-threshold",
+        type=int,
+        default=80,
+        help="CPU usage warning threshold (1-100, default: 80)."
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         help="Save a system monitoring report as JSON."
     )
     args = parser.parse_args()
 
+    if not 1 <= args.cpu_threshold <= 100:
+        parser.error("CPU threshold must be between 1 and 100.")
     if not 1 <= args.threshold <= 100:
         parser.error("Threshold must be between 1 and 100.")
 
@@ -291,6 +392,7 @@ def main():
     get_system_info()
     get_disk_info(args.threshold)
     get_memory_info()
+    get_cpu_info(args.cpu_threshold)
 
     if args.output:
         report = generate_system_report(args.threshold)
