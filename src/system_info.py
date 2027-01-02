@@ -2,6 +2,7 @@ import logging
 import platform
 import os
 import subprocess
+import argparse
 from datetime import datetime
 from pathlib import Path
 
@@ -178,12 +179,30 @@ def get_memory_info():
         logging.error("Memory information failed: %s", error)
 
 
-if __name__ == "__main__":
+def main():
+    parser = argparse.ArgumentParser(
+        description="Cross-platform system monitoring tool."
+    )
+    parser.add_argument(
+        "--threshold",
+        type=int,
+        default=80,
+        help="Disk usage warning threshold (1-100, default: 80)."
+    )
+    args = parser.parse_args()
+
+    if not 1 <= args.threshold <= 100:
+        parser.error("Threshold must be between 1 and 100.")
+
     setup_logging()
     logging.info("System monitoring started")
 
     get_system_info()
-    get_disk_info()
+    get_disk_info(args.threshold)
     get_memory_info()
 
     logging.info("System monitoring completed")
+
+
+if __name__ == "__main__":
+    main()
