@@ -1,6 +1,6 @@
 # Python System Monitor
 
-A lightweight Python system monitoring and log-analysis utility that collects host information, checks disk usage, records monitoring events, and analyzes log messages by severity.
+A lightweight, cross-platform Python system monitoring and log-analysis utility that collects host information, monitors disk and memory usage, generates JSON reports, and analyzes log messages by severity.
 
 ## Problem Statement
 
@@ -10,25 +10,28 @@ Routine system checks often require manually gathering host details, reviewing r
 
 Python System Monitor provides a local monitoring workflow through two independent scripts:
 
-- **System Monitor:** Collects operating system, processor, architecture, CPU core, disk usage, and macOS memory information.
+- **System Monitor:** Collects operating system, processor, architecture, CPU core, disk usage, and memory information.
 - **Log Analyzer:** Reads monitoring logs, counts INFO, WARNING, and ERROR messages, and supports severity-based filtering and custom log file paths.
 
-The implementation uses Python's standard library and requires no third-party packages.
+The implementation uses Python's standard library and requires no third-party packages for its core functionality.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Run[Run System Monitor] --> Collect[Collect Host and Disk Details]
-    Collect --> Memory[Read macOS Memory Statistics]
-    Collect --> Log[(logs/system-monitor.log)]
-    Memory --> Log
+    Run[Run System Monitor] --> Collect[Collect Host Information]
+    Collect --> Disk[Collect Disk Metrics]
+    Collect --> Memory[Collect Memory Metrics]
+    Disk --> Report[Generate JSON Report]
+    Memory --> Report
+    Collect --> Log[(Monitoring Log)]
+    Report --> Output[Save JSON File]
     Log --> Analyze[Run Log Analyzer]
     Analyze --> Filter[Filter by Severity]
     Filter --> Counts[Display Severity Counts]
 ```
 
-The monitoring script collects system information and records events in a log file. The analyzer processes that file, summarizes messages by severity, and optionally filters displayed log entries.
+The monitoring script collects system information, records events in a log file, and optionally generates a JSON report. The analyzer processes the log file, summarizes messages by severity, and optionally filters displayed log entries.
 
 ## Features
 
@@ -39,10 +42,13 @@ The monitoring script collects system information and records events in a log fi
 - Displays processor information and machine architecture.
 - Reports the number of CPU cores.
 - Checks root filesystem usage.
-- Displays a warning when disk usage reaches or exceeds 80%.
+- Supports configurable disk warning thresholds between 1% and 100%.
+- Collects Linux memory statistics using `/proc/meminfo`.
 - Collects macOS memory statistics using `vm_stat`.
+- Generates timestamped JSON monitoring reports.
+- Exports CPU, memory, disk, and system information.
+- Creates the output directory automatically when required.
 - Records monitoring events in a log file.
-- Creates the `logs/` directory automatically when required.
 
 ### Log Analyzer — `src/log_analyzer.py`
 
@@ -58,25 +64,37 @@ The monitoring script collects system information and records events in a log fi
 
 - **Language:** Python 3
 - **System Information:** Python standard library
-- **Memory Reporting:** macOS `vm_stat`
+- **Linux Memory Reporting:** `/proc/meminfo`
+- **macOS Memory Reporting:** `vm_stat`
+- **Disk Monitoring:** `df`
+- **Report Export:** JSON
 - **Logging:** Python logging facilities
 - **CLI:** argparse
+- **Testing:** pytest
 - **Version Control:** Git and GitHub
 
 ## Requirements
 
-- Python 3
-- macOS for the current memory-reporting implementation using `vm_stat`
-- No external Python packages required
+- Python 3.12 or newer recommended.
+- Linux or macOS for supported memory reporting.
+- No external Python packages required for the monitoring implementation.
+- pytest required for running automated tests.
 
 ## Project Structure
 
 ```text
 python-system-monitor/
+├── .github/
+│   └── workflows/
+│       └── tests.yml
 ├── src/
 │   ├── system_info.py
 │   └── log_analyzer.py
+├── tests/
+│   ├── test_system_info.py
+│   └── test_log_analyzer.py
 ├── logs/
+├── reports/
 ├── README.md
 └── .gitignore
 ```
@@ -102,12 +120,18 @@ Activate it:
 source venv/bin/activate
 ```
 
+Install pytest:
+
+```bash
+python3 -m pip install pytest
+```
+
 ## Running the System Monitor
 
 Execute:
 
 ```bash
-python src/system_info.py
+python3 src/system_info.py
 ```
 
 The script displays system information and appends monitoring events to:
@@ -118,20 +142,61 @@ logs/system-monitor.log
 
 The `logs/` directory is created automatically when the monitor starts.
 
+## Configurable Disk Threshold
+
+Set a custom disk warning threshold:
+
+```bash
+python3 src/system_info.py --threshold 85
+```
+
+The threshold must be between 1 and 100. The default is 80%.
+
+## JSON Report Generation
+
+Generate a JSON monitoring report:
+
+```bash
+python3 src/system_info.py --output reports/system-report.json
+```
+
+Combine JSON export with a custom disk threshold:
+
+```bash
+python3 src/system_info.py --threshold 85 --output reports/system-report.json
+```
+
+The generated report contains:
+
+- Timestamp with timezone.
+- Operating system and version.
+- Processor and machine architecture.
+- CPU core count.
+- Disk total, used, and available capacity.
+- Disk usage percentage and warning threshold.
+- Disk warning status.
+- Available memory statistics for the supported operating system.
+
+Validate the generated JSON:
+
+```bash
+python3 -m json.tool reports/system-report.json
+```
+
 ## Running the Log Analyzer
 
 Analyze the default monitoring log:
 
 ```bash
-python src/log_analyzer.py
+python3 src/log_analyzer.py
 ```
 
 The analyzer displays:
 
-- INFO message count
-- WARNING message count
-- ERROR message count
-- Total number of log messages
+- INFO message count.
+- WARNING message count.
+- ERROR message count.
+- Total number of log messages.
 
 Run the system monitor at least once before executing the analyzer so that the log file exists.
 
@@ -140,15 +205,15 @@ Run the system monitor at least once before executing the analyzer so that the l
 Filter displayed entries by severity:
 
 ```bash
-python src/log_analyzer.py --severity INFO
+python3 src/log_analyzer.py --severity INFO
 ```
 
 ```bash
-python src/log_analyzer.py --severity WARNING
+python3 src/log_analyzer.py --severity WARNING
 ```
 
 ```bash
-python src/log_analyzer.py --severity ERROR
+python3 src/log_analyzer.py --severity ERROR
 ```
 
 The analyzer still reports the overall severity counts while filtering the displayed log entries.
@@ -158,13 +223,13 @@ The analyzer still reports the overall severity counts while filtering the displ
 Specify a different log file:
 
 ```bash
-python src/log_analyzer.py --log-file /path/to/custom.log
+python3 src/log_analyzer.py --log-file /path/to/custom.log
 ```
 
 Combine custom log paths with severity filtering:
 
 ```bash
-python src/log_analyzer.py --log-file /path/to/custom.log --severity ERROR
+python3 src/log_analyzer.py --log-file /path/to/custom.log --severity ERROR
 ```
 
 ## Command-Line Help
@@ -172,15 +237,40 @@ python src/log_analyzer.py --log-file /path/to/custom.log --severity ERROR
 Display available options:
 
 ```bash
-python src/log_analyzer.py --help
+python3 src/system_info.py --help
 ```
+
+```bash
+python3 src/log_analyzer.py --help
+```
+
+## Automated Testing
+
+Run the complete automated test suite:
+
+```bash
+python3 -m pytest -v
+```
+
+The tests cover:
+
+- Linux memory parsing.
+- Missing and invalid memory information.
+- Disk usage threshold validation.
+- JSON report generation.
+- JSON file saving.
+- Custom report thresholds.
+- Disk metric parsing.
+- Invalid disk command output.
+- Log message counting.
+- Unsafe input handling.
 
 ## Validation
 
-Compile both Python scripts to check their syntax:
+Compile the Python scripts:
 
 ```bash
-python -m py_compile src/system_info.py src/log_analyzer.py
+python3 -m py_compile src/system_info.py src/log_analyzer.py
 ```
 
 Check repository changes:
@@ -189,47 +279,51 @@ Check repository changes:
 git diff --check
 ```
 
-A successful execution completes without reporting Python syntax errors or whitespace problems.
+A successful execution completes without Python syntax errors or Git whitespace problems.
+
+## CI/CD
+
+GitHub Actions automatically executes the test suite on supported operating systems.
+
+The workflow validates Python syntax and runs automated tests to help maintain cross-platform compatibility.
 
 ## Operational Workflow
 
 1. Start the system monitor.
 2. Collect host and filesystem details.
-3. Retrieve macOS memory statistics when available.
+3. Retrieve memory statistics.
 4. Record monitoring events.
-5. Run the log analyzer.
-6. Review severity counts.
-7. Filter entries when investigating specific log levels.
+5. Optionally generate a JSON report.
+6. Run the log analyzer.
+7. Review severity counts.
+8. Filter entries when investigating specific log levels.
 
 ## Limitations
 
-- Memory reporting currently depends on macOS `vm_stat`; Linux memory reporting has not yet been implemented.
-- The disk warning threshold is fixed at 80%.
-- The utility reports system information but does not modify system settings or restart services.
+- Memory metrics differ between operating systems because Linux and macOS expose different memory statistics.
+- Disk monitoring currently focuses on the root filesystem (`/`).
+- The tool reports system information but does not modify system settings or restart services.
 - Log analysis uses severity labels and does not perform advanced log parsing.
 - Severity filtering affects displayed entries, while summary counts remain global.
-- The repository currently does not include screenshots.
 
 ## Potential Enhancements
 
-- Add Linux memory reporting.
-- Make disk warning thresholds configurable.
-- Add CPU and memory usage thresholds.
-- Support filtering logs by date.
-- Export monitoring summaries to CSV or JSON.
-- Add automated tests for system information collection and log analysis.
-- Introduce scheduled monitoring.
+- Add CPU utilization monitoring.
+- Add configurable memory warning thresholds.
+- Support monitoring multiple filesystems.
+- Add CSV report exports.
+- Add historical monitoring and report comparisons.
+- Add scheduled monitoring.
+- Introduce additional system health checks.
 
 ## Project Outcome
 
-Python System Monitor combines local system information collection with file-based event logging and severity analysis. Its modular structure separates monitoring from log processing, providing a straightforward foundation for extending system visibility and reporting capabilities.
+Python System Monitor combines cross-platform system information collection, disk and memory monitoring, JSON report generation, file-based event logging, and severity-based log analysis.
+
+Its modular architecture separates monitoring from log processing, providing a practical foundation for extending system visibility, automation, and reporting capabilities.
 
 ## Author
 
-**Umar Arshad** · [GitHub](https://github.com/umararshad0)
+**Umar Arshad**
 
-## Automated Tests
-
-```bash
-python3 -m unittest discover -s tests -v
-```
+GitHub: https://github.com/umararshad0
